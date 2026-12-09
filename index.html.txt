@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ระบบบัญชีอัตโนมัติ - ร้านสยามโฟนช็อป</title>
+<style>
+  body { font-family: "Sarabun", "Tahoma", sans-serif; margin: 0; padding: 0; background: #f4f7f8; color: #333; }
+  header { background: #005f73; color: white; padding: 1rem; text-align: center; font-size: 1.5rem; }
+  nav { display: flex; background: #0a9396; }
+  nav button { flex: 1; padding: 1rem; border: none; background: #0a9396; color: white; cursor: pointer; font-weight: 600; }
+  nav button.active, nav button:hover { background: #94d2bd; color: #005f73; }
+  main { padding: 1rem; max-width: 1200px; margin: auto; }
+  h2 { color: #005f73; margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; background: white; }
+  th, td { padding: 0.5rem; border: 1px solid #ccc; text-align: center; }
+  th { background: #0a9396; color: white; }
+  label { display: block; margin: 0.5rem 0 0.2rem; font-weight: 600; }
+  select, input[type="text"], input[type="number"], input[type="date"] {
+    width: 100%; padding: 0.4rem; box-sizing: border-box;
+    border: 1px solid #ccc; border-radius: 3px;
+  }
+  .btn-primary {
+    margin-top: 1rem;
+    padding: 0.6rem 1.2rem;
+    background: #0a9396;
+    color: white;
+    border: none;
+    cursor: pointer;
+    border-radius: 3px;
+    font-weight: 600;
+  }
+  .btn-primary:hover {
+    background: #94d2bd;
+    color: #005f73;
+  }
+  .alert {
+    background: #ee6c4d; color: white; padding: 1rem; margin: 1rem 0; font-weight: 700; border-radius: 5px;
+  }
+  .info {
+    background: #005f73; color: white; padding: 0.5rem 1rem; border-radius: 5px; margin-bottom: 1rem;
+    font-weight: 600;
+  }
+  .flex-row {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  .flex-grow {
+    flex-grow: 1;
+  }
+  textarea {
+    width: 100%; height: 100px; padding: 0.5rem; font-family: monospace;
+    margin-top: 1rem; border-radius: 3px; resize: vertical;
+  }
+  footer {
+    margin-top: 3rem; padding: 1rem; text-align: center; color: #666; font-size: 0.9rem;
+  }
+</style>
+</head>
+<body>
+<header>ระบบบัญชีอัตโนมัติ - ร้านสยามโฟนช็อป</header>
+<nav>
+  <button id="btn-buys" class="active" onclick="showJournal('buy')">สมุดรายวันซื้อ</button>
+  <button id="btn-sells" onclick="showJournal('sell')">สมุดรายวันขาย</button>
+  <button id="btn-receives" onclick="showJournal('receive')">สมุดรายวันรับเงิน</button>
+  <button id="btn-payments" onclick="showJournal('payment')">สมุดรายวันจ่ายเงิน</button>
+  <button id="btn-general" onclick="showJournal('general')">สมุดรายวันทั่วไป</button>
+</nav>
+<main>
+  <div class="info">กดปุ่มโหลดตัวอย่างเพื่อดูรายการค้า</div>
+  <button class="btn-primary" onclick="loadSample()">โหลดตัวอย่างรายการค้า 15 รายการ</button>
+
+  <div id="journal-section">
+    <!-- ฟอร์มกรอกรายการบันทึกบัญชี -->
+  </div>
+
+  <h2>บัญชีแยกประเภททั่วไป</h2>
+  <div id="general-ledger">
+    <!-- บัญชีแยกประเภทแสดงยอด -->
+  </div>
+
+  <h2>บัญชีแยกประเภทย่อยลูกหนี้การค้า</h2>
+  <div id="debtors-ledger">
+    <!-- แสดงบัญชีลูกหนี้การค้าย่อย -->
+  </div>
+
+  <h2>บัญชีแยกประเภทย่อยเจ้าหนี้การค้า</h2>
+  <div id="creditors-ledger">
+    <!-- แสดงบัญชีเจ้าหนี้การค้าย่อย -->
+  </div>
+
+  <h2>งบทดลอง</h2>
+  <div id="trial-balance-section">
+    <button class="btn-primary" onclick="generateTrialBalance()">แสดงงบทดลอง</button>
+    <div id="trial-balance-result"></div>
+  </div>
+</main>
+<footer>
+  ระบบบัญชีสำหรับร้านค้าปลีกซื้อมาขายไป "ร้านสยามโฟนช็อป"
+</footer>
+
+<script>
+  // ผังบัญชี
+  const chartOfAccounts = [
+    { code: '101', name: 'เงินสด', type: 'asset' },
+    { code: '102', name: 'เงินฝากธนาคาร', type: 'asset' },
+    { code: '103', name: 'ลูกหนี้การค้า', type: 'asset', subLedger: true },
+    { code: '104', name: 'สินค้าคงเหลือ', type: 'asset' },
+    { code: '201', name: 'เจ้าหนี้การค้า', type: 'liability', subLedger: true },
+    { code: '301', name: 'ทุน-ร้านสยามโฟนช็อป', type: 'equity' },
+    { code: '302', name: 'ถอนใช้ส่วนตัว', type: 'equity' },
+    { code: '401', name: 'ขายสินค้า', type: 'income' },
+    { code: '501', name: 'ซื้อสินค้า', type: 'expense' },
+    { code: '502', name: 'เงินเดือนและค่าแรง', type: 'expense' },
+    { code: '503', name: 'ค่าเช่าร้าน', type: 'expense' },
+    { code: '504', name: 'ค่าสาธารณูปโภค', type: 'expense' },
+    { code: '505', name: 'ค่าใช้จ่ายเบ็ดเตล็ด', type: 'expense' }
+  ];
+
+  // สมุดรายวันหลัก: บันทึกรายการในแต่ละประเภท
+  let journals = {
+    buy: [],
+    sell: [],
+    receive: [],
+    payment: [],
+    general: []
+  };
+
+  // บัญชีแยกประเภท (Ledger) รวมทุกบัญชีเก็บรายการเดบิต/เครดิต
+  let ledger = {};
+
+  // บัญชีแยกประเภทย่อยลูกหนี้การค้า เก็บตามชื่อลูกหนี้
+  let debtorsLedger = {};
+
+  // บัญชีแยกประเภทย่อยเจ้าหนี้การค้า เก็บตามชื่อเจ้าหนี้
+  let creditorsLedger = {};
+
+  // สถานะหน้าปัจจุบัน
+  let currentJournal = 'buy';
+
+  // สร้างโครงสร้าง ledger และแยกย่อย
+  function initLedgers() {
+    chartOfAccounts.forEach(acc => {
+      ledger[acc.code] = [];
+    });
+  }
+
+  // เรียกเริ่มต้น
+  initLedgers();
+
+  function showJournal(type) {
+    currentJournal = type;
+    // update active button
+    document.querySelectorAll('nav button').forEach(btn => btn.classList.remove('active'));
+    document.getElementById('btn-' + (type==='buy'?'buys':type==='sell'?'sells':type==='receive'?'receives':type==='payment'?'payments':'general')).classList.add('active');
+    renderJournalForm();
+  }
+
+  // สร้างแบบฟอร์มกรอกข้อมูลสมุดรายวันตามประเภท
+  function renderJournalForm() {
+    const container = document.getElementById('journal-section');
+    container.innerHTML = '';
+    let titleMap = {
+      buy: 'สมุดรายวันซื้อ',
+      sell: 'สมุดรายวันขาย',
+      receive: 'สมุดรายวันรับเงิน',
+      payment: 'สมุดรายวันจ่ายเงิน',
+      general: 'สมุดรายวันทั่วไป'
+    };
+    let html = `<h2>${titleMap[currentJournal]}</h2>`;
+
+    // แบบฟอร์มหลัก
+    html += `
+    <label for="trans-date">วันที่ทำรายการ</label>
+    <input type="date" id="trans-date" required />
+
+    <label for="trans-description">รายการ</label>
+    <input type="text" id="trans-description" placeholder="คำอธิบายรายการ" required />
+
+    <label for="trans-account-debit">เดบิต</label>
+    <select id="trans-account-debit" required>
+      <option value="">เลือกบัญชี</option>
+      ${chartOfAccounts.map(acc => `<option value="${acc.code}">${acc.code} - ${acc.name}</option>`).join('')}
+    </select>
+    <input type="number" id="trans-amount-debit" min="0.01" step="0.01" placeholder="จำนวนเงิน (บาท)" required/>
+
+    <label for="trans-account-credit">เครดิต</label>
+    <select id="trans-account-credit" required>
+      <option value="">เลือกบัญชี</option>
+      ${chartOfAccounts.map(acc => `<option value="${acc.code}">${acc.code} - ${acc.name}</option>`).join('')}
+    </select>
+    <input type="number" id="trans-amount-credit" min="0.01" step="0.01" placeholder="จำนวนเงิน (บาท)" required/>
+    `;
+
+    // หากเป็นลูกหนี้การค้าหรือเจ้าหนี้การค้า ให้มีช่องเลือกชื่อลูกหนี้/เจ้าหนี้แยกย่อย
+    let accDebitSub = '';
+    let accCreditSub = '';
+    html += `<div id="sub-ledger-inputs"></div>`;
+
+    html += `<button class="btn-primary" onclick="saveJournalEntry()">บันทึกรายการ</button>`;
+    container.innerHTML = html;
+
+    // ฟังค์ชันแสดง input ชื่อย่อย เมื่อเลือกบัญชีลูกหนี้หรือเจ้าหนี้
+    function updateSubLedgerInputs() {
+      const debitAcc = document.getElementById('trans-account-debit').value;
+      const creditAcc = document.getElementById('trans-account-credit').value;
+      const div = document.getElementById('sub-ledger-inputs');
+      div.innerHTML = '';
+
+      function isSubLedger(accountCode) {
+        return chartOfAccounts.find(a => a.code === accountCode)?.subLedger === true;
+      }
+
+      if (isSubLedger(debitAcc)) {
+        div.innerHTML += `
+          <label for="sub-ledger-debit">ชื่อ ${debitAcc === '103' ? 'ลูกหนี้การค้า' : 'เจ้าหนี้การค้า'} (เดบิต)</label>
+          <input type="text" id="sub-ledger-debit" placeholder="กรอกชื่อบัญชีย่อย" required />
+        `;
+      }
+
+      if (isSubLedger(creditAcc)) {
+        div.innerHTML += `
+          <label for="sub-ledger-credit">ชื่อ ${creditAcc === '103' ? 'ลูกหนี้การค้า' : 'เจ้าหนี้การค้า'} (เครดิต)</label>
+          <input type="text" id="sub-ledger-credit" placeholder="กรอกชื่อบัญชีย่อย" required />
+        `;
+      }
+    }
+
+    document.getElementById('trans-account-debit').addEventListener('change', updateSubLedgerInputs);
+    document.getElementById('trans-account-credit').addEventListener('change', updateSubLedgerInputs);
+
+    updateSubLedgerInputs();
+  }
+
+  // บันทึกรายการสมุดรายวันและไปบัญชีแยกประเภทอัตโนมัติ
+  function saveJournalEntry() {
+    const date = document.getElementById('trans-date').value;
+    const description = document.getElementById('trans-description').value.trim();
+    const debitAcc = document.getElementById('trans-account-debit').value;
+    const debitAmt = parseFloat(document.getElementById('trans-amount-debit').value);
+    const creditAcc = document.getElementById('trans-account-credit').value;
+    const creditAmt = parseFloat(document.getElementById('trans-amount-credit').value);
+
+    if (!date || !description || !debitAcc || !creditAcc || !debitAmt || !creditAmt) {
+      alert('กรุณากรอกข้อมูลรายการครบถ้วน');
+      return;
+    }
+
+    if (debitAmt !== creditAmt) {
+      alert('จำนวนเดบิตและเครดิตต้องเท่ากัน');
+      return;
+    }
+
+    const subLedgerDebit = document.getElementById('sub-ledger-debit')?.value.trim() || null;
+    const subLedgerCredit = document.getElementById('sub-ledger-credit')?.value.trim() || null;
+
+    // ตรวจสอบชื่อลูกหนี้เจ้าหนี้หากจำเป็น
+    if (chartOfAccounts.find(a => a.code === debitAcc)?.subLedger && !subLedgerDebit) {
+      alert('กรุณากรอกชื่อบัญชีย่อยของลูกหนี้/เจ้าหนี้ เดบิต');
+      return;
+    }
+
+    if (chartOfAccounts.find(a => a.code === creditAcc)?.subLedger && !subLedgerCredit) {
+      alert('กรุณากรอกชื่อบัญชีย่อยของลูกหนี้/เจ้าหนี้ เครดิต');
+      return;
+    }
+
+    // รวมรายการ
+    const entry = {
+      date, description,
+      debit: { account: debitAcc, amount: debitAmt, sub: subLedgerDebit },
+      credit: { account: creditAcc, amount: creditAmt, sub: subLedgerCredit }
+    };
+
+    // บันทึกในสมุดรายวัน
+    journals[currentJournal].push(entry);
+
+    // บันทึกในบัญชีแยกประเภททั่วไป
+    ledger[debitAcc].push({ date, description, debit: debitAmt, credit: 0 });
+    ledger[creditAcc].push({ date, description, debit: 0, credit: creditAmt });
+
+    // บันทึกบัญชีย่อย (ลูกหนี้การค้า)
+    if (debitAcc === '103' && subLedgerDebit) {
+      if (!debtorsLedger[subLedgerDebit]) debtorsLedger[subLedgerDebit] = [];
+      debtorsLedger[subLedgerDebit].push({ date, description, debit: debitAmt, credit: 0 });
+    }
+    if (creditAcc === '103' && subLedgerCredit) {
+      if (!debtorsLedger[subLedgerCredit]) debtorsLedger[subLedgerCredit] = [];
+      debtorsLedger[subLedgerCredit].push({ date, description, debit: 0, credit: creditAmt });
+    }
+
+    // บันทึกบัญชีย่อย (เจ้าหนี้การค้า)
+    if (debitAcc === '201' && subLedgerDebit) {
+      if (!creditorsLedger[subLedgerDebit]) creditorsLedger[subLedgerDebit] = [];
+      creditorsLedger[subLedgerDebit].push({ date, description, debit: debitAmt, credit: 0 });
+    }
+    if (creditAcc === '201' && subLedgerCredit) {
+      if (!creditorsLedger[subLedgerCredit]) creditorsLedger[subLedgerCredit] = [];
+      creditorsLedger[subLedgerCredit].push({ date, description, debit: 0, credit: creditAmt });
+    }
+
+    alert('บันทึกรายการเรียบร้อยแล้ว');
+    renderJournalForm();
+    renderLedgers();
+  }
+
+  // แสดงบัญชีแยกประเภททั่วไปและย่อย
+  function renderLedgers() {
+    // ทั่วไป
+    const generalDiv = document.getElementById('general-ledger');
+    let html = '<table><thead><tr><th>รหัสบัญชี</th><th>ชื่อบัญชี</th><th>เดบิตรวม</th><th>เครดิตรวม</th><th>ยอดคงเหลือ</th></tr></thead><tbody>';
+    for (const acc of chartOfAccounts) {
+      const entries = ledger[acc.code];
+      if (!entries) continue;
+      const debitSum = entries.reduce((a,b) => a + b.debit, 0);
+      const creditSum = entries.reduce((a,b) => a + b.credit, 0);
+      const balance = debitSum - creditSum;
+      html += `<tr>
+        <td>${acc.code}</td>
+        <td>${acc.name}</td>
+        <td>${debitSum.toFixed(2)}</td>
+        <td>${creditSum.toFixed(2)}</td>
+        <td>${balance.toFixed(2)}</td>
+      </tr>`;
+    }
+    html += '</tbody></table>';
+    generalDiv.innerHTML = html;
+
+    // ลูกหนี้การค้า ย่อย
+    const debtorsDiv = document.getElementById('debtors-ledger');
+    if (Object.keys(debtorsLedger).length === 0) {
+      debtorsDiv.innerHTML = '<p>ไม่มีรายการลูกหนี้การค้า</p>';
+    } else {
+      let html2 = '';
+      for (const name in debtorsLedger) {
+        const entries = debtorsLedger[name];
+        const debitSum = entries.reduce((a,b) => a + b.debit, 0);
+        const creditSum = entries.reduce((a,b) => a + b.credit, 0);
+        const balance = debitSum - creditSum;
+        html2 += `<h4>${name}</h4>
+          <table>
+            <thead><tr><th>เดบิตรวม</th><th>เครดิตรวม</th><th>ยอดคงเหลือ</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>${debitSum.toFixed(2)}</td>
+                <td>${creditSum.toFixed(2)}</td>
+                <td>${balance.toFixed(2)}</td>
+              </tr>
+            </tbody>
+          </table>`;
+      }
+      debtorsDiv.innerHTML = html2;
+    }
+
+    // เจ้าหนี้การค้า ย่อย
+    const creditorsDiv = document.getElementById('creditors-ledger');
+    if (Object.keys(creditorsLedger).length === 0) {
+      creditorsDiv.innerHTML = '<p>ไม่มีรายการเจ้าหนี้การค้า</p>';
+    } else {
+      let html3 = '';
+      for (const name in creditorsLedger) {
+        const entries = creditorsLedger[name];
+        const debitSum = entries.reduce((a,b) => a + b.debit, 0);
+        const creditSum = entries.reduce((a,b) => a + b.credit, 0);
+        const balance = debitSum - creditSum;
+        html3 += `<h4>${name}</h4>
+          <table>
+            <thead><tr><th>เดบิตรวม</th><th>เครดิตรวม</th><th>ยอดคงเหลือ</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>${debitSum.toFixed(2)}</td>
+                <td>${creditSum.toFixed(2)}</td>
+                <td>${balance.toFixed(2)}</td>
+              </tr>
+            </tbody>
+          </table>`;
+      }
+      creditorsDiv.innerHTML = html3;
+    }
+  }
+
+  // สร้างงบทดลองเช็คยอดเดบิต-เครดิต
+  function generateTrialBalance() {
+    // รวมเดบิตเครดิตทั่วไป
+    let rows = [];
+    let totalDebit = 0;
+    let totalCredit = 0;
+    for (const acc of chartOfAccounts) {
+      const entries = ledger[acc.code];
+      if (!entries) continue;
+      const debitSum = entries.reduce((a,b) => a + b.debit, 0);
+      const creditSum = entries.reduce((a,b) => a + b.credit, 0);
+      const balance = debitSum - creditSum;
+      rows.push({
+        code: acc.code,
+        name: acc.name,
+        debit: debitSum,
+        credit: creditSum,
+        balance: balance
+      });
+      totalDebit += debitSum;
+      totalCredit += creditSum;
+    }
+
+    let html = `<table>
+      <thead>
+        <tr><th>รหัสบัญชี</th><th>ชื่อบัญชี</th><th>ยอดเดบิต</th><th>ยอดเครดิต</th></tr>
+      </thead>
+      <tbody>
+      `;
+    rows.forEach(r => {
+      html += `<tr>
+        <td>${r.code}</td>
+        <td>${r.name}</td>
+        <td>${r.debit.toFixed(2)}</td>
+        <td>${r.credit.toFixed(2)}</td>
+      </tr>`;
+    });
+    html += `<tr style="font-weight:bold; background:#0a9396; color:white">
+      <td colspan="2">รวม</td>
+      <td>${totalDebit.toFixed(2)}</td>
+      <td>${totalCredit.toFixed(2)}</td>
+    </tr></tbody></table>`;
+
+    if (totalDebit !== totalCredit) {
+      html = `<div class="alert">ยอดรวมเดบิตและเครดิตไม่เท่ากัน! กรุณาตรวจสอบรายการบัญชี</div>` + html;
+    } else {
+      html = `<div class="info">ยอดรวมเดบิตและเครดิตตรงกัน</div>` + html;
+    }
+
+    document.getElementById('trial-balance-result').innerHTML = html;
+  }
+
+  // โหลดตัวอย่างรายการค้า 15 รายการ
+  function loadSample() {
+    const sampleEntries = [
+      // วันที่, รายละเอียด, เดบิตบัญชี, จำนวนเดบิต, เครดิตบัญชี, จำนวนเครดิต, ชื่อลูกหนี้/เจ้าหนี้(ถ้ามี)
+      ['2026-12-01', 'ซื้อสินค้าจากร้าน A', '104', 5000, '201', 5000, null, 'ร้าน A'],
+      ['2026-12-02', 'ขายสินค้าให้ลูกค้า บ', '103', 8000, '401', 8000, 'ลูกค้า B', null],
+      ['2026-12-03', 'รับเงินสดจากลูกค้า บ', '101', 3000, '103', 3000, null, 'ลูกค้า B'],
+      ['2026-12-04', 'จ่ายเงินเดือนพนักงาน', '502', 2000, '101', 2000, null, null],
+      ['2026-12-05', 'จ่ายค่าเช่าร้าน', '503', 1500, '102', 1500, null, null],
+      ['2026-12-06', 'ซื้อสินค้าจากร้าน C', '104', 7000, '201', 7000, null, 'ร้าน C'],
+      ['2026-12-07', 'ขายสินค้าให้ลูกค้า D', '103', 6000, '401', 6000, 'ลูกค้า D', null],
+      ['2026-12-08', 'รับเงินโอนจากลูกค้า D', '102', 6000, '103', 6000, null, 'ลูกค้า D'],
+      ['2026-12-09', 'จ่ายค่าสาธารณูปโภค', '504', 800, '101', 800, null, null],
+      ['2026-12-10', 'ซื้อสินค้า จ่ายเงินสด', '104', 4000, '101', 4000, null, null],
+      ['2026-12-11', 'ถอนเงินใช้ส่วนตัว', '302', 1000, '101', 1000, null, null],
+      ['2026-12-12', 'จ่ายค่าใช้จ่ายเบ็ดเตล็ด', '505', 300, '101', 300, null, null],
+      ['2026-12-13', 'ขายสินค้า ลูกค้า E', '103', 4500, '401', 4500, 'ลูกค้า E', null],
+      ['2026-12-14', 'รับเงินสดจากลูกค้า E', '101', 4500, '103', 4500, null, 'ลูกค้า E'],
+      ['2026-12-15', 'จ่ายเจ้าหนี้ร้าน C', '201', 7000, '102', 7000, 'ร้าน C', null]
+    ];
+
+    // เพิ่มรายการลงสมุดรายวันและบัญชี
+    sampleEntries.forEach(([date, desc, debitAcc, debitAmt, creditAcc, creditAmt, debitSub, creditSub]) => {
+      // หาว่าสมุดรายวันควรอยู่ช่องไหนตาม debit และ credit (ประมาณ)
+      let journalType = 'general'; // ค่า default
+
+      // อิงง่ายๆ ตามบัญชีหลัก
+      if (debitAcc === '104' && creditAcc === '201') journalType = 'buy';      // ซื้อสินค้า
+      else if (debitAcc === '103' && creditAcc === '401') journalType = 'sell'; // ขายสินค้า
+      else if (debitAcc === '101' && creditAcc === '103') journalType = 'receive'; // รับเงิน
+      else if (debitAcc === '502' || debitAcc === '503' || debitAcc === '504' || debitAcc === '505' || debitAcc === '302') journalType = 'payment';
+      else if (debitAcc === '201' && creditAcc === '102') journalType = 'payment'; // จ่ายเจ้าหนี้
+      else if (debitAcc === '101' && creditAcc === '104') journalType = 'payment'; // ซื้อจ่ายสด
+      else if (debitAcc === '102' && creditAcc === '103') journalType = 'receive'; // รับโอน
+      else journalType = 'general';
+
+      const entry = {
+        date,
+        description: desc,
+        debit: { account: debitAcc, amount: debitAmt, sub: debitSub },
+        credit: { account: creditAcc, amount: creditAmt, sub: creditSub }
+      };
+
+      // บันทึกสมุดรายวัน
+      journals[journalType].push(entry);
+
+      // บัญชีแยกประเภททั่วไป
+      if (!ledger[debitAcc]) ledger[debitAcc] = [];
+      if (!ledger[creditAcc]) ledger[creditAcc] = [];
+      ledger[debitAcc].push({ date, description: desc, debit: debitAmt, credit: 0 });
+      ledger[creditAcc].push({ date, description: desc, debit: 0, credit: creditAmt });
+
+      // บัญชีย่อยลูกหนี้/เจ้าหนี้
+      if (debitAcc === '103' && debitSub) {
+        if (!debtorsLedger[debitSub]) debtorsLedger[debitSub] = [];
+        debtorsLedger[debitSub].push({ date, description: desc, debit: debitAmt, credit: 0 });
+      }
+      if (creditAcc === '103' && creditSub) {
+        if (!debtorsLedger[creditSub]) debtorsLedger[creditSub] = [];
+        debtorsLedger[creditSub].push({ date, description: desc, debit: 0, credit: creditAmt });
+      }
+      if (debitAcc === '201' && debitSub) {
+        if (!creditorsLedger[debitSub]) creditorsLedger[debitSub] = [];
+        creditorsLedger[debitSub].push({ date, description: desc, debit: debitAmt, credit: 0 });
+      }
+      if (creditAcc === '201' && creditSub) {
+        if (!creditorsLedger[creditSub]) creditorsLedger[creditSub] = [];
+        creditorsLedger[creditSub].push({ date, description: desc, debit: 0, credit: creditAmt });
+      }
+    });
+
+    alert('โหลดตัวอย่างรายการค้า 15 รายการเรียบร้อยแล้ว');
+    renderLedgers();
+    renderJournalForm();
+  }
+
+  // เริ่มต้นหน้า
+  showJournal('buy');
+  renderLedgers();
+</script>
+</body>
+</html>
